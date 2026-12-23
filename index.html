@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>词光 · 逐词精读背单词</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%233b5bdb'/%3E%3Ctext x='32' y='46' font-size='36' font-family='PingFang SC,Microsoft YaHei,sans-serif' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%E8%AF%8D%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%233b5bdb'/%3E%3Ctext x='32' y='46' font-size='36' font-family='PingFang SC,Microsoft YaHei,sans-serif' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%E8%AF%8D%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <!-- 图标雪碧图：统一线性风格 -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7.5h16M4 16.5h16"/><circle cx="9" cy="7.5" r="2.4"/><circle cx="15" cy="16.5" r="2.4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.5l11.5 7.5-11.5 7.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.6" y="5" width="3.8" height="14" rx="1.1"/><rect x="13.6" y="5" width="3.8" height="14" rx="1.1"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5.8v12.4L9.2 12z"/><path d="M6 5.5v13"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5.8v12.4L14.8 12z"/><path d="M18 5.5v13"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.8l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V5.4c0-.8.6-1.4 1.4-1.4h2.2c.8 0 1.4.6 1.4 1.4V7"/><path d="M6.8 7l.7 11.3c.05.9.8 1.7 1.7 1.7h5.6c.9 0 1.65-.8 1.7-1.7L17.2 7"/><path d="M10.3 10.8v5.4M13.7 10.8v5.4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3.6v5.2h-5.2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.7C10.5 5.3 8.5 4.6 6 4.6H3.6v13.2H6c2.5 0 4.5.7 6 2.1 1.5-1.4 3.5-2.1 6-2.1h2.4V4.6H18c-2.5 0-4.5.7-6 2.1z"/><path d="M12 6.7v13.2"/></symbol>
+    <symbol id="i-captions" viewBox="0 0 24 24"><rect x="3.2" y="5.2" width="17.6" height="13.6" rx="2.6"/><path d="M7.4 14.2h3.4M13.2 14.2h3.4"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4.2 19.8l8.6-8.6"/><path d="M14.6 4.4l1.15 2.35 2.35 1.15-2.35 1.15L14.6 11.4l-1.15-2.35-2.35-1.15 2.35-1.15z"/><path d="M19.2 12.6l.7 1.4 1.4.7-1.4.7-.7 1.4-.7-1.4-1.4-.7 1.4-.7z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.6 7.4c0-1.1.9-2 2-2h3.1c.6 0 1.1.2 1.5.7l1 1.3h7.2c1.1 0 2 .9 2 2v7.2c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4"/></symbol>
+  </svg>
+
+  <header class="appbar">
+    <button class="iconbtn nav-toggle" id="btnToggleList" type="button" aria-label="打开内容列表">
+      <svg class="ico" viewBox="0 0 24 24"><use href="#i-menu" /></svg>
+    </button>
+
+    <div class="brand">
+      <span class="logo" aria-hidden="true">词</span>
+      <div class="brand-text">
+        <strong>词光</strong>
+        <small>逐词精读 · 背单词</small>
+      </div>
+    </div>
+
+    <div class="appbar-actions">
+      <button class="btn primary small" id="btnImport" type="button">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-plus" /></svg>
+        <span>导入</span>
+      </button>
+      <button class="iconbtn" id="btnSettings" type="button" aria-label="界面设置" title="界面设置">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-sliders" /></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="scrim" id="scrim"></div>
+
+    <aside class="sidebar" id="sidebar" aria-label="我的内容">
+      <div class="sidebar-head">
+        <h2>我的内容</h2>
+        <span class="count" id="itemCount">0 项</span>
+        <button class="iconbtn sidebar-close" id="btnCloseList" type="button" aria-label="关闭列表">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+        </button>
+      </div>
+      <div class="item-list" id="itemList"></div>
+      <div class="sidebar-foot">内容仅存于当前会话 · 刷新后需重新导入</div>
+    </aside>
+
+    <main class="reader">
+      <div class="reader-empty" id="readerEmpty">
+        <div class="empty-card">
+          <div class="empty-icon">
+            <svg class="ico" viewBox="0 0 24 24"><use href="#i-book" /></svg>
+          </div>
+          <h3>开始逐词精读</h3>
+          <p>从内容列表选择一段材料，或导入网页链接、本地文件与纯文字。</p>
+          <button class="btn primary" id="btnEmptyImport" type="button">
+            <svg class="ico" viewBox="0 0 24 24"><use href="#i-plus" /></svg>
+            <span>导入内容</span>
+          </button>
+          <p class="empty-note">导入音视频会朗读原声；纯文字用神经语音合成，逐词高亮同步。</p>
+        </div>
+      </div>
+
+      <div class="reader-view" id="readerView" hidden>
+        <div class="media-strip">
+          <video id="mediaVideo" class="reader-media" hidden playsinline></video>
+          <audio id="mediaAudio" hidden></audio>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="stage-inner">
+            <header class="stage-head">
+              <div class="stage-title-row">
+                <h1 class="stage-title" id="stageTitle">未命名</h1>
+                <span class="tag" id="stageType">文本</span>
+              </div>
+
+              <div class="media-tools" id="mediaTools" hidden>
+                <button class="btn quiet small" id="btnTranscript" type="button">
+                  <svg class="ico" viewBox="0 0 24 24"><use href="#i-captions" /></svg>
+                  <span>文字稿 / 字幕</span>
+                </button>
+                <button class="btn quiet small" id="btnAlign" type="button">
+                  <svg class="ico" viewBox="0 0 24 24"><use href="#i-wand" /></svg>
+                  <span>智能对齐</span>
+                </button>
+                <span class="align-status" id="alignStatus"></span>
+              </div>
+            </header>
+
+            <div class="text-flow" id="textFlow" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <footer class="player">
+          <div class="progress" id="progress"><div class="progress-bar" id="progressBar"></div></div>
+          <div class="player-row">
+            <div class="transport">
+              <button class="iconbtn" id="btnPrev" title="上一个词" aria-label="上一个词">
+                <svg class="ico" viewBox="0 0 24 24"><use href="#i-prev" /></svg>
+              </button>
+              <button class="iconbtn play" id="btnPlay" title="播放 / 暂停" aria-label="播放">
+                <svg class="ico fill ico-play" viewBox="0 0 24 24"><use href="#i-play" /></svg>
+                <svg class="ico fill ico-pause" viewBox="0 0 24 24"><use href="#i-pause" /></svg>
+              </button>
+              <button class="iconbtn" id="btnNext" title="下一个词" aria-label="下一个词">
+                <svg class="ico" viewBox="0 0 24 24"><use href="#i-next" /></svg>
+              </button>
+            </div>
+
+            <div class="speed">
+              <span class="speed-label">倍速</span>
+              <input type="range" id="speed" min="0.5" max="2" step="0.1" value="1" aria-label="播放倍速" />
+              <span class="speed-val" id="speedVal">1.0×</span>
+            </div>
+
+            <button class="btn secondary" id="btnExport" type="button" title="导出视频">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-download" /></svg>
+              <span>导出视频</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <!-- 导入弹窗 -->
+  <div class="modal" id="importModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="导入内容">
+      <header class="modal-head">
+        <div class="modal-head-text">
+          <h3>导入内容</h3>
+          <p class="modal-sub">链接、文件或直接粘贴文字，导入后集中在阅读区展示</p>
+        </div>
+        <button class="close" data-close type="button" aria-label="关闭">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="link" type="button">网页链接</button>
+          <button class="tab" data-tab="file" type="button">本地文件</button>
+          <button class="tab" data-tab="text" type="button">粘贴文字</button>
+        </div>
+
+        <div class="tab-pane active" data-pane="link">
+          <div class="field">
+            <label class="field-label" for="linkInput">网页链接</label>
+            <div class="input-row">
+              <input type="url" id="linkInput" placeholder="https://example.com/article" />
+              <button class="btn primary" id="btnFetchLink" type="button">抓取正文</button>
+            </div>
+            <p class="field-tip">会自动提取网页正文文字。跨域链接需经本地服务器代理，直接双击打开页面时可能抓取失败。</p>
+          </div>
+        </div>
+
+        <div class="tab-pane" data-pane="file">
+          <div class="field">
+            <label class="field-label">拖入或选择文件</label>
+            <div class="dropzone" id="dropzone" role="button" tabindex="0">
+              <svg class="ico dz-icon" viewBox="0 0 24 24"><use href="#i-folder" /></svg>
+              <p class="dz-title">拖放文件到此处，或点击选择</p>
+              <p class="dz-formats">HTML · MP4 / WebM / MOV · MP3 / WAV / M4A · TXT / MD</p>
+              <input type="file" id="fileInput" multiple hidden
+                accept=".html,.htm,.mp4,.webm,.mov,.mp3,.wav,.m4a,.ogg,.txt,.md,text/html,audio/*,video/*" />
+            </div>
+            <p class="field-tip">导入音视频后，可在阅读区「文字稿 / 字幕」里配文字稿或字幕，实现逐词高亮。</p>
+          </div>
+        </div>
+
+        <div class="tab-pane" data-pane="text">
+          <div class="field">
+            <label class="field-label" for="textInput">英文文本</label>
+            <textarea id="textInput" rows="8" placeholder="例如：It was a cold winter. The birds were silent..."></textarea>
+          </div>
+          <div class="input-row end">
+            <input type="text" id="textTitle" placeholder="标题（可选）" />
+            <button class="btn primary" id="btnAddText" type="button">添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal" id="settingsModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="界面设置">
+      <header class="modal-head">
+        <div class="modal-head-text">
+          <h3>界面设置</h3>
+          <p class="modal-sub">配色与字号会自动保存到本机</p>
+        </div>
+        <button class="close" data-close type="button" aria-label="关闭">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="field">
+          <label class="field-label">护眼配色方案</label>
+          <div class="palette-list" id="paletteList"></div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">自定义颜色</label>
+          <div class="color-row">
+            <label class="color-item">背景 <input type="color" id="bgColor" /></label>
+            <label class="color-item">文字 <input type="color" id="textColor" /></label>
+            <label class="color-item">高亮 <input type="color" id="hlColor" /></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="fontSize">正文字号 <span class="field-value" id="fontSizeVal">28px</span></label>
+          <input type="range" id="fontSize" min="18" max="56" step="2" value="28" />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="voiceSel">朗读音色</label>
+          <select id="voiceSel" class="select">
+            <option value="en-US-AriaNeural">Aria · 女声（美音，推荐）</option>
+            <option value="en-US-JennyNeural">Jenny · 女声（美音）</option>
+            <option value="en-US-GuyNeural">Guy · 男声（美音）</option>
+            <option value="en-GB-SoniaNeural">Sonia · 女声（英音）</option>
+            <option value="en-GB-RyanNeural">Ryan · 男声（英音）</option>
+          </select>
+          <p class="field-tip">用于纯文字内容的语音合成，切换后重新播放生效。</p>
+        </div>
+
+        <div class="field actions">
+          <button class="btn secondary" id="btnResetTheme" type="button">恢复默认设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 文字稿 / 字幕 弹窗 -->
+  <div class="modal" id="transcriptModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="文字稿与字幕">
+      <header class="modal-head">
+        <div class="modal-head-text">
+          <h3>文字稿 / 字幕</h3>
+          <p class="modal-sub">给音视频配文本，才能逐词高亮</p>
+        </div>
+        <button class="close" data-close type="button" aria-label="关闭">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="field">
+          <label class="field-label" for="transcriptText">文字稿内容</label>
+          <textarea id="transcriptText" rows="7" placeholder="粘贴与音视频对应的英文文字稿…"></textarea>
+          <p class="field-tip">粘贴纯文本时按词长估算节奏；导入 .srt / .vtt 字幕可精确到句。</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="transcriptFile">导入字幕 / 文本文件</label>
+          <input type="file" id="transcriptFile" accept=".txt,.md,.srt,.vtt" />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="whisperModel">智能对齐模型</label>
+          <select id="whisperModel" class="select">
+            <option value="Xenova/whisper-tiny.en">tiny.en · 快，约 40MB</option>
+            <option value="Xenova/whisper-base.en">base.en · 更准，约 80MB</option>
+          </select>
+          <p class="field-tip">没有文字稿时可只用「智能对齐」：Whisper 先识别文字再生成逐词时间轴。首次使用需下载模型，手机端较慢。</p>
+        </div>
+
+        <div class="field actions">
+          <button class="btn secondary" id="btnSaveTranscript" type="button">仅保存文字稿</button>
+          <button class="btn primary" id="btnSaveAlign" type="button">保存并智能对齐</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导出弹窗 -->
+  <div class="modal" id="exportModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="导出视频">
+      <header class="modal-head">
+        <div class="modal-head-text">
+          <h3>导出视频</h3>
+          <p class="modal-sub">画面随当前配色与字号生成，自动保存到 exports 目录</p>
+        </div>
+        <button class="close" data-close type="button" aria-label="关闭">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="field">
+          <label class="field-label">画面比例</label>
+          <div class="seg" id="ratioSeg">
+            <button class="seg-btn active" data-ratio="1080x1920" type="button">竖屏 9:16 · 手机</button>
+            <button class="seg-btn" data-ratio="1920x1080" type="button">横屏 16:9</button>
+            <button class="seg-btn" data-ratio="1080x1080" type="button">方形 1:1</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="perWord">每词停留 <span class="field-value" id="perWordVal">0.9s</span></label>
+          <input type="range" id="perWord" min="0.4" max="2.5" step="0.1" value="0.9" />
+          <p class="field-tip">仅无声兜底模式（无可混流音频时）使用。</p>
+        </div>
+
+        <p class="field-tip callout" id="exportTip"></p>
+
+        <div class="field actions">
+          <button class="btn primary" id="btnStartExport" type="button">
+            <svg class="ico" viewBox="0 0 24 24"><use href="#i-download" /></svg>
+            <span>开始导出</span>
+          </button>
+        </div>
+
+        <div class="export-progress" id="exportProgress" hidden>
+          <div class="ep-bar"><div class="ep-fill" id="epFill"></div></div>
+          <div class="ep-text" id="epText">准备中…</div>
+        </div>
+
+        <div class="field divider-top" id="exportFilesField">
+          <div class="field-row">
+            <label class="field-label">已导出文件</label>
+            <button class="btn quiet small" id="btnRefreshExports" type="button">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-refresh" /></svg>
+              <span>刷新</span>
+            </button>
+          </div>
+          <div class="save-path" id="exportDirPath">exports/</div>
+          <div class="export-list" id="exportList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

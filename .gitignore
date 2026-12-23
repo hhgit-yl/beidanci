@@ -1,0 +1,33 @@
+# 依赖
+node_modules/
+
+# 用户导出视频（运行时生成，不入库）
+exports/
+
+# 本地工作记录与缓存
+.workbuddy/
+.cache/
+
+# 临时测试文件
+._*.js
+._*.json
+._*.html
+.fake.*
+.preview*.html
+.probe.html
+.shot-*.png
+.cdp-*.js
+.t.json
+.a.json
+.b.json
+
+# 日志与环境
+*.log
+npm-debug.log*
+.env
+.env.*
+!.env.example
+
+# 系统文件
+.DS_Store
+Thumbs.db

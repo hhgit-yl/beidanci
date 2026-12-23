@@ -1,0 +1,28 @@
+{
+  "name": "beidanci",
+  "version": "1.0.0",
+  "description": "背单词 · 词光：逐词精读跟读、Whisper 对齐与竖屏视频导出",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "english-learning",
+    "vocabulary",
+    "word-highlight",
+    "tts",
+    "whisper",
+    "video-export"
+  ],
+  "author": "hhgit-yl",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hhgit-yl/beidanci.git"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}
