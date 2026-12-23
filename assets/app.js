@@ -36,6 +36,15 @@
     lastWid: -1,
     transcriptItem: null,
     pendingCues: null,
+    // 学习增强
+    sentences: [],
+    curSent: -1,
+    sentenceLoop: false,
+    pauseAtEnd: false,
+    followSent: true,
+    abA: -1, abB: -1,
+    vocab: loadVocab(),
+    wordPopWid: -1,
   };
 
   const PALETTES = [
@@ -60,6 +69,116 @@
   function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9']/g, ''); }
+
+  /* ================= 生词本（持久化） ================= */
+  function loadVocab() {
+    try {
+      const v = JSON.parse(localStorage.getItem('cikuang_vocab'));
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+  function saveVocab() {
+    try { localStorage.setItem('cikuang_vocab', JSON.stringify(state.vocab)); } catch (e) {}
+    updateVocabBadge();
+  }
+  function vocabKey(word, source) { return norm(word) + '|' + norm(source || ''); }
+  function hasVocab(word, source) {
+    const k = vocabKey(word, source);
+    return state.vocab.some((v) => vocabKey(v.word, v.source) === k);
+  }
+  function toggleVocab(word, source, time) {
+    const k = vocabKey(word, source);
+    const idx = state.vocab.findIndex((v) => vocabKey(v.word, v.source) === k);
+    if (idx >= 0) state.vocab.splice(idx, 1);
+    else state.vocab.unshift({ word, source: source || '', time: time || 0, at: Date.now() });
+    saveVocab();
+    renderVocabList();
+    markSavedWords();
+    return idx < 0;
+  }
+  function updateVocabBadge() {
+    const b = $('#vocabCount');
+    if (!b) return;
+    b.textContent = state.vocab.length;
+    b.hidden = state.vocab.length === 0;
+  }
+  function renderVocabList() {
+    const box = $('#vocabList');
+    if (!box) return;
+    $('#vocabTotal').textContent = state.vocab.length;
+    if (!state.vocab.length) {
+      box.innerHTML = '<div class="vocab-empty">还没有收藏的词。点阅读区任意单词即可加入。</div>';
+      return;
+    }
+    box.innerHTML = '';
+    state.vocab.forEach((v, i) => {
+      const row = document.createElement('div');
+      row.className = 'vocab-row';
+      row.innerHTML = `<span class="vocab-word">${esc(v.word)}</span>
+        <span class="vocab-meta">${esc(v.source || '未命名')} · ${fmtSec(v.time || 0)}</span>
+        <button class="vocab-del" type="button" aria-label="移除" data-vi="${i}">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-trash" /></svg>
+        </button>`;
+      row.querySelector('[data-vi]').addEventListener('click', () => {
+        state.vocab.splice(i, 1); saveVocab(); renderVocabList(); markSavedWords();
+      });
+      box.appendChild(row);
+    });
+  }
+  function csvCell(s) { return '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"'; }
+  function exportVocabCsv() {
+    const rows = [['词语', '来源', '时间秒', '收藏时间'].map(csvCell).join(',')];
+    state.vocab.forEach((v) => rows.push([v.word, v.source, (v.time || 0).toFixed(2), new Date(v.at || Date.now()).toLocaleString('zh-CN')].map(csvCell).join(',')));
+    downloadBlob(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'vocabulary.csv');
+    toast('已导出 vocabulary.csv');
+  }
+
+  /* ================= 分句与对齐质量 ================= */
+  function splitSentences(tokens, wordCount) {
+    const out = [];
+    let startWid = -1, parts = [];
+    for (const tok of tokens) {
+      if (tok.isWord && startWid < 0) startWid = tok.wid;
+      parts.push(tok.text);
+      if (tok.isWord && /[.!?]["'”’)\]]*$/.test(tok.text)) {
+        const text = parts.join('').trim();
+        if (text) out.push({ text, startWid, endWid: tok.wid });
+        startWid = -1; parts = [];
+      }
+    }
+    const rest = parts.join('').trim();
+    if (rest && startWid >= 0) out.push({ text: rest, startWid, endWid: Math.max(startWid, wordCount - 1) });
+    return out;
+  }
+  const QUALITY = {
+    exact:     { label: '精确 · 神经语音', cls: 'q-exact' },
+    whisper:   { label: '转写 · 可复核',   cls: 'q-whisper' },
+    subtitle:  { label: '字幕对齐',        cls: 'q-subtitle' },
+    estimated: { label: '按词长估算',      cls: 'q-estimated' },
+    none:      { label: '未对齐',          cls: 'q-none' },
+  };
+  function renderQuality() {
+    const tag = $('#qualityTag');
+    if (!tag) return;
+    const q = QUALITY[(state.current && state.current.alignQuality) || 'none'] || QUALITY.none;
+    tag.textContent = q.label;
+    tag.className = 'tag quality ' + q.cls;
+    tag.hidden = false;
+    tag.title = q.label === '按词长估算'
+      ? '当前高亮按词长估算，建议导入 SRT/VTT 字幕或点「智能对齐」获得词级时间轴'
+      : q.label;
+  }
+  function fmtSec(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+  function srtTime(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+    const ms = Math.round((sec - Math.floor(sec)) * 1000);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+  }
 
   let audioCtx = null;
   function getCtx() {
@@ -279,7 +398,8 @@
       card.className = 'item-card' + (state.current && state.current.id === it.id ? ' active' : '');
       const tag = it.mediaURL ? '<span class="tag media">媒体</span>'
         : it.source === 'link' ? '<span class="tag link">链接</span>' : '<span class="tag">文本</span>';
-      const badge = it.aligned ? '<span class="tag link">已对齐</span>' : '';
+      const q = QUALITY[it.alignQuality || (it.aligned ? 'whisper' : 'none')] || QUALITY.none;
+      const badge = (it.alignQuality || it.aligned) ? `<span class="tag quality ${q.cls}">${q.label}</span>` : '';
       const snip = (it.text || '（仅媒体，可添加文字稿 / 字幕）').slice(0, 90);
       card.innerHTML = `
         <div class="ic-top">
@@ -313,13 +433,17 @@
     stopPlay();
     state.current = item;
     state.curWord = 0; state.lastWid = -1; state.position = 0;
+    state.curSent = -1; state.abA = -1; state.abB = -1;
+    updateAbBtn();
     state.timeline = null; state.timeIndex = []; state.duration = 0;
     state.engine = 'idle'; state.srcNode = null;
+    hideWordPop();
 
     $('#readerEmpty').hidden = true;
     $('#readerView').hidden = false;
     $('#stageTitle').textContent = item.title;
     $('#alignStatus').textContent = '';
+    if (!item.alignQuality) item.alignQuality = 'none';
 
     const v = $('#mediaVideo'), a = $('#mediaAudio');
     v.hidden = true; a.hidden = true; v.src = ''; a.src = '';
@@ -339,10 +463,13 @@
           if (!state.timeline && item.text) {
             state.timeline = computeEvenTimings(state.tokens, state.duration);
             buildTimeIndex();
+            item.alignQuality = 'estimated';
+            renderQuality();
           }
           if (!state.timeline && item.wordTimings) {
             state.timeline = item.wordTimings; buildTimeIndex();
           }
+          renderSentences();
         };
       }
     } else {
@@ -369,7 +496,15 @@
       if (last) state.duration = last.e;
     }
 
+    if (!item.alignQuality || item.alignQuality === 'none') {
+      item.alignQuality = item.tts ? 'exact' : item.cues ? 'subtitle' : item.wordTimings ? 'whisper'
+        : item.mediaURL ? 'estimated' : 'none';
+    }
+
+    state.sentences = splitSentences(tokens, wordCount);
     renderTextFlow(tokens);
+    renderSentences();
+    renderQuality();
     state.curWord = 0;
     updateHighlight();
     updateProgress(0);
@@ -380,16 +515,28 @@
     const flow = $('#textFlow');
     flow.innerHTML = '';
     state.wordSpans = [];
+    const src = (state.current && state.current.title) || '';
     for (const tok of tokens) {
       if (tok.isSpace) flow.appendChild(document.createTextNode(tok.text));
       else {
         const span = document.createElement('span');
         span.className = 'w';
         span.textContent = tok.text;
-        if (tok.isWord) { span.dataset.wid = tok.wid; state.wordSpans[tok.wid] = span; }
+        if (tok.isWord) {
+          span.dataset.wid = tok.wid;
+          if (hasVocab(tok.text, src)) span.classList.add('saved');
+          state.wordSpans[tok.wid] = span;
+        }
         flow.appendChild(span);
       }
     }
+  }
+  function markSavedWords() {
+    const src = (state.current && state.current.title) || '';
+    state.wordSpans.forEach((s) => {
+      if (!s) return;
+      s.classList.toggle('saved', hasVocab(s.textContent, src));
+    });
   }
 
   function updateHighlight() {
@@ -399,8 +546,88 @@
       s.classList.add('active');
       if (s.scrollIntoView) s.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
+    updateSentenceActive(state.curWord);
   }
   function updateProgress(ratio) { $('#progressBar').style.width = clamp(ratio * 100, 0, 100) + '%'; }
+
+  function sentTime(s) {
+    const a = state.timeline && state.timeline[s.startWid];
+    const b = state.timeline && state.timeline[s.endWid];
+    return { s: a ? a.s : 0, e: b ? b.e : (a ? a.e : 0) };
+  }
+  function renderSentences() {
+    const list = $('#sentenceList');
+    if (!list) return;
+    $('#sentenceCount').textContent = state.sentences.length + ' 句';
+    const q = ($('#sentenceSearch').value || '').trim().toLowerCase();
+    list.innerHTML = '';
+    let shown = 0;
+    state.sentences.forEach((s, i) => {
+      if (q && !s.text.toLowerCase().includes(q)) return;
+      shown++;
+      const t = sentTime(s);
+      const row = document.createElement('div');
+      row.className = 'sentence-row' + (i === state.curSent ? ' active' : '');
+      row.dataset.si = i;
+      row.innerHTML = `<span class="sr-time">${fmtSec(t.s)}</span><span class="sr-text">${esc(s.text)}</span>`;
+      row.addEventListener('click', () => playSentence(i));
+      list.appendChild(row);
+    });
+    if (!shown) list.innerHTML = '<div class="sp-empty">没有匹配的句子</div>';
+  }
+  function updateSentenceActive(wid) {
+    if (wid < 0 || !state.sentences.length) return;
+    let idx = -1;
+    for (let i = 0; i < state.sentences.length; i++) {
+      const s = state.sentences[i];
+      if (wid >= s.startWid && wid <= s.endWid) { idx = i; break; }
+    }
+    if (idx === state.curSent) return;
+    state.curSent = idx;
+    $$('.sentence-row').forEach((el) => el.classList.toggle('active', +el.dataset.si === idx));
+    if (idx >= 0 && state.followSent && !$('#sentencePanel').classList.contains('collapsed')) {
+      const el = $(`.sentence-row[data-si="${idx}"]`);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+  function playSentence(i) {
+    const s = state.sentences[i];
+    if (!s) return;
+    state.curSent = i;
+    $$('.sentence-row').forEach((el) => el.classList.toggle('active', +el.dataset.si === i));
+    seekWord(s.startWid);
+    if (!state.playing) startPlay();
+  }
+  function updateAbBtn() {
+    const b = $('#btnAB');
+    if (!b) return;
+    b.textContent = state.abA < 0 ? 'A-B' : state.abB < 0 ? 'A…' : 'A→B';
+    b.classList.toggle('active', state.abA >= 0);
+    b.title = state.abA < 0 ? 'A-B 循环：点一次设起点'
+      : state.abB < 0 ? 'A-B 循环：再点一次设终点'
+      : 'A-B 循环已开启，点第三次清除';
+  }
+  function showWordPop(wid, span) {
+    const pop = $('#wordPop');
+    if (!pop || !span) return;
+    state.wordPopWid = wid;
+    $('#wpWord').textContent = span.textContent;
+    const src = (state.current && state.current.title) || '';
+    const saved = hasVocab(span.textContent, src);
+    $('#btnWpSave').textContent = saved ? '移出生词' : '收藏生词';
+    pop.hidden = false;
+    const r = span.getBoundingClientRect();
+    const pw = pop.offsetWidth || 260, ph = pop.offsetHeight || 48;
+    const left = clamp(r.left + r.width / 2 - pw / 2, 10, Math.max(10, window.innerWidth - pw - 10));
+    const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : Math.min(r.bottom + 10, window.innerHeight - ph - 10);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+  function hideWordPop() {
+    const pop = $('#wordPop');
+    if (pop) pop.hidden = true;
+    state.wordPopWid = -1;
+  }
 
   function showReaderEmpty() { $('#readerEmpty').hidden = false; $('#readerView').hidden = true; }
 
@@ -513,8 +740,10 @@
     }
     const timings = buildTimelineFromWords(allWords, state.tokens);
     item.tts = { buffer: combined, duration: combined.duration, timings, words: allWords, voice: state.settings.voice };
+    item.alignQuality = 'exact';
     if (!state.timeline) { state.timeline = timings; buildTimeIndex(); }
     state.duration = combined.duration;
+    renderQuality(); renderSentences(); renderList();
     return item.tts;
   }
 
@@ -555,6 +784,15 @@
     for (const it of state.timeIndex) { if (t >= it.s && t < it.e) { wid = it.wid; break; } }
     if (wid < 0) wid = t < state.timeIndex[0].s ? state.timeIndex[0].wid : state.timeIndex[state.timeIndex.length - 1].wid;
     if (wid >= 0 && wid !== state.lastWid) {
+      const prev = state.lastWid;
+      const s = state.sentences[state.curSent];
+      if (state.abB >= 0 && wid >= state.abB && prev < state.abB) { seekWord(state.abA); return; }
+      if (state.sentenceLoop && s && wid > s.endWid && prev <= s.endWid) { seekWord(s.startWid); return; }
+      if (state.pauseAtEnd && !state.sentenceLoop && s && wid > s.endWid && prev <= s.endWid) {
+        state.lastWid = s.endWid; state.curWord = s.endWid; updateHighlight();
+        pausePlay();
+        return;
+      }
       state.lastWid = wid; state.curWord = wid; updateHighlight();
     }
   }
@@ -614,6 +852,7 @@
       if (state.playing) { stopSource(); playBuffer(); }
       else { setWordByTime(t); updateProgress(t / (state.current.tts.duration || 1)); }
     } else {
+      state.position = t;
       if (state.playing) { if (window.speechSynthesis) window.speechSynthesis.cancel(); speakWord(i); }
     }
     updateHighlight();
@@ -754,6 +993,7 @@
       const timings = buildTimelineFromWords(words, state.tokens);
       item.wordTimings = timings;
       item.aligned = true;
+      item.alignQuality = 'whisper';
       item.tts = null;
       state.timeline = timings; buildTimeIndex();
       state.duration = item.mediaEl ? (state.mediaEl.duration || total) : total;
@@ -789,15 +1029,122 @@
       const { tokens } = tokenize(text);
       item.wordTimings = timelineFromCues(item.cues, tokens);
       item.aligned = true;
+      item.alignQuality = 'subtitle';
     } else {
       item.cues = null;
       // 手动文字稿没有时间轴，交给智能对齐或按词长估算
       item.wordTimings = null;
+      item.alignQuality = item.mediaURL ? 'estimated' : 'none';
     }
     // 完整重开，确保时间轴/时长/渲染全部重算
     openItem(item);
     renderList();
     return true;
+  }
+
+  /* ================= 离线学习包（ZIP，零依赖） ================= */
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8) {
+    let c = 0xffffffff;
+    for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function utf8Bytes(str) { return new TextEncoder().encode(str); }
+  function zipStore(files) {
+    const enc = files.map((f) => {
+      const name = utf8Bytes(f.name);
+      const data = typeof f.data === 'string' ? utf8Bytes(f.data) : f.data;
+      return { name, data, crc: crc32(data), offset: 0 };
+    });
+    let localSize = 0, cdSize = 0;
+    enc.forEach((e) => { localSize += 30 + e.name.length + e.data.length; cdSize += 46 + e.name.length; });
+    const out = new Uint8Array(localSize + cdSize + 22);
+    const dv = new DataView(out.buffer);
+    let p = 0;
+    enc.forEach((e) => {
+      e.offset = p;
+      dv.setUint32(p, 0x04034b50, true);
+      dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 0x0800, true);
+      dv.setUint16(p + 8, 0, true); dv.setUint16(p + 10, 0, true); dv.setUint16(p + 12, 0, true);
+      dv.setUint32(p + 14, e.crc, true); dv.setUint32(p + 18, e.data.length, true); dv.setUint32(p + 22, e.data.length, true);
+      dv.setUint16(p + 26, e.name.length, true); dv.setUint16(p + 28, 0, true);
+      p += 30;
+      out.set(e.name, p); p += e.name.length;
+      out.set(e.data, p); p += e.data.length;
+    });
+    const cdStart = p;
+    enc.forEach((e) => {
+      dv.setUint32(p, 0x02014b50, true);
+      dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 20, true);
+      dv.setUint16(p + 8, 0x0800, true); dv.setUint16(p + 10, 0, true);
+      dv.setUint16(p + 12, 0, true); dv.setUint16(p + 14, 0, true);
+      dv.setUint32(p + 16, e.crc, true); dv.setUint32(p + 20, e.data.length, true); dv.setUint32(p + 24, e.data.length, true);
+      dv.setUint16(p + 28, e.name.length, true); dv.setUint16(p + 30, 0, true); dv.setUint16(p + 32, 0, true);
+      dv.setUint16(p + 34, 0, true); dv.setUint16(p + 36, 0, true);
+      dv.setUint32(p + 38, 0, true); dv.setUint32(p + 42, e.offset, true);
+      p += 46;
+      out.set(e.name, p); p += e.name.length;
+    });
+    dv.setUint32(p, 0x06054b50, true);
+    dv.setUint16(p + 4, 0, true); dv.setUint16(p + 6, 0, true);
+    dv.setUint16(p + 8, enc.length, true); dv.setUint16(p + 10, enc.length, true);
+    dv.setUint32(p + 12, p - cdStart, true); dv.setUint32(p + 16, cdStart, true);
+    dv.setUint16(p + 20, 0, true);
+    return out;
+  }
+  function audioBufferToWavDataUri(buf) {
+    const ch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
+    const bytes = 44 + len * ch * 2;
+    const ab = new ArrayBuffer(bytes), dv = new DataView(ab);
+    const wr = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    wr(0, 'RIFF'); dv.setUint32(4, bytes - 8, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * ch * 2, true);
+    dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+    wr(36, 'data'); dv.setUint32(40, len * ch * 2, true);
+    const chans = []; for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
+    let off = 44;
+    for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) {
+      const v = clamp(chans[c][i], -1, 1);
+      dv.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7fff, true); off += 2;
+    }
+    const u8 = new Uint8Array(ab);
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return 'data:audio/wav;base64,' + btoa(s);
+  }
+  function buildSrt() {
+    return state.sentences.map((s, i) => {
+      const t = sentTime(s);
+      return `${i + 1}\n${srtTime(t.s)} --> ${srtTime(Math.max(t.e, t.s + 0.1))}\n${s.text}\n`;
+    }).join('\n');
+  }
+  function buildPackNotes(item) {
+    const q = QUALITY[item.alignQuality] || QUALITY.none;
+    const lines = [`# ${item.title || '未命名'}`, '', `- 时间轴来源：${q.label}`, `- 词数：${state.wordCount}`, `- 句数：${state.sentences.length}`, '', '## 逐句精读'];
+    state.sentences.forEach((s, i) => {
+      const t = sentTime(s);
+      lines.push('', `### ${i + 1}. ${s.text}`, '', `[回听 ${fmtSec(t.s)}](study.html?t=${t.s.toFixed(3)})`);
+    });
+    lines.push('', '## 使用说明', '', '用浏览器打开 study.html 即可逐词高亮跟读；音视频材料请把原声文件放在同目录并命名为 audio.mp3（或自行在 study.html 中替换音频路径）。', '识别与对齐可能出错，遇到专名、数字、否定词请结合原声复核。');
+    return lines.join('\n');
+  }
+  function buildPackVocabCsv(item) {
+    const src = item.title || '';
+    const rows = [['词语', '起始秒', '已收藏'].map(csvCell).join(',')];
+    state.tokens.filter((t) => t.isWord).forEach((t) => {
+      const time = state.timeline && state.timeline[t.wid] ? state.timeline[t.wid].s : 0;
+      rows.push([t.text, time.toFixed(2), hasVocab(t.text, src) ? '是' : ''].map(csvCell).join(','));
+    });
+    return '\ufeff' + rows.join('\r\n');
   }
 
   /* ================= 导出 ================= */
@@ -842,6 +1189,152 @@
     aEl.click();
     aEl.remove();
     setTimeout(() => URL.revokeObjectURL(u), 5000);
+  }
+
+  function buildStudyHtml(item) {
+    const st = state.settings;
+    let audioUri = null;
+    if (item.tts && item.tts.buffer) {
+      try {
+        const wav = audioBufferToWavDataUri(item.tts.buffer);
+        if (wav.length < 9 * 1024 * 1024) audioUri = wav;
+      } catch (e) {}
+    }
+    const data = {
+      title: item.title || '未命名',
+      bg: st.bg, text: st.text, hl: st.hl, fontSize: st.fontSize,
+      tokens: state.tokens.map((t) => ({ t: t.text, w: t.isWord, wid: t.wid })),
+      timeline: state.timeline || {},
+      sentences: state.sentences,
+      audio: audioUri,
+      mediaName: item.mediaURL ? 'audio.mp3' : null,
+      quality: (QUALITY[item.alignQuality] || QUALITY.none).label
+    };
+    const json = JSON.stringify(data).replace(/</g, '\\u003c');
+
+    const tpl = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+:root{--bg:#f5f1e8;--text:#2b2b2b;--hl:#e8743b;--fs:28px}
+.wrap{max-width:760px;margin:0 auto;padding:24px 20px 130px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{font-size:12px;opacity:.62;margin:0 0 20px}
+.flow{font-family:Georgia,"Times New Roman",serif;font-size:var(--fs);line-height:1.85;letter-spacing:.01em}
+.w{cursor:pointer;border-radius:3px;transition:background .12s,color .12s}
+.w.active{background:var(--hl);color:#fff}
+.w.saved{text-decoration:underline dotted var(--hl);text-underline-offset:.22em}
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-top:1px solid #e3e6ee;padding:12px 16px;display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap}
+.bar button{height:36px;padding:0 14px;border:1px solid #d7dce7;border-radius:9px;background:#fff;color:#252b36;font-size:13px;cursor:pointer}
+.bar button.main{background:#3b5bdb;border-color:#3b5bdb;color:#fff;font-weight:600}
+.bar select{height:36px;border:1px solid #d7dce7;border-radius:9px;background:#fff;color:#252b36;padding:0 8px}
+.panel{max-width:760px;margin:28px auto 0;background:#fff;border:1px solid #e6e9ef;border-radius:12px;overflow:hidden;color:#252b36}
+.ph{padding:12px 16px;border-bottom:1px solid #e6e9ef;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ph input{flex:1;min-width:120px;height:30px;border:1px solid #dde1ea;border-radius:7px;padding:0 10px;font-size:12px}
+.srow{padding:9px 16px;border-bottom:1px solid #f1f3f7;font-size:13px;line-height:1.6;cursor:pointer}
+.srow:hover{background:#f6f7f9}
+.srow.active{background:#eef1fe;border-left:3px solid #3b5bdb;font-weight:600}
+.srow .tm{display:inline-block;width:44px;color:#666e7d;font-size:11px;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:#666e7d;margin:8px 0 0}
+</style></head><body>
+<div class="wrap"><h1>__TITLE__</h1><p class="sub">逐词精读学习包 · 时间轴：__QUALITY__ · 点词可收藏</p><div class="flow" id="flow"></div><p class="note" id="note"></p></div>
+<div class="panel"><div class="ph"><span>逐句精听</span><input id="q" placeholder="搜索句子…"></div><div id="slist"></div></div>
+<div class="bar">
+<button id="prev" type="button">上一句</button>
+<button class="main" id="play" type="button">播放</button>
+<button id="next" type="button">下一句</button>
+<select id="speed"><option value="0.75">0.75×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+</div>
+<script>
+const D=__JSON__;
+const VK='studypack_vocab_'+D.title;
+let saved={};try{saved=JSON.parse(localStorage.getItem(VK))||{}}catch(e){}
+const spans=[],rows=[];
+const flow=document.getElementById('flow'),slist=document.getElementById('slist');
+document.documentElement.style.setProperty('--bg',D.bg);
+document.documentElement.style.setProperty('--text',D.text);
+document.documentElement.style.setProperty('--hl',D.hl);
+document.documentElement.style.setProperty('--fs',D.fontSize+'px');
+D.tokens.forEach(function(tk){
+ if(!tk.w){flow.appendChild(document.createTextNode(tk.t));return;}
+ const s=document.createElement('span');s.className='w'+(saved[tk.t]?' saved':'');s.textContent=tk.t;s.dataset.wid=tk.wid;
+ s.addEventListener('click',function(){if(saved[tk.t]){delete saved[tk.t];s.classList.remove('saved');}else{saved[tk.t]=1;s.classList.add('saved');}try{localStorage.setItem(VK,JSON.stringify(saved));}catch(e){}});
+ spans[tk.wid]=s;flow.appendChild(s);
+});
+const audio=D.audio?new Audio(D.audio):(D.mediaName?new Audio(D.mediaName):null);
+if(audio&&D.audio){audio.preload='auto';}
+if(!audio){document.getElementById('note').textContent='本材料未内嵌音频：纯文字导出时请先在应用内播放一次以生成语音；媒体材料请把原声命名为 audio.mp3 放在同目录。';}
+let cur=0,playing=false,timer=null,t0=0,base=0;
+function tOf(wid){const x=D.timeline[wid];return x?x.s:0;}
+function totalDur(){const ks=Object.keys(D.timeline);return ks.length?D.timeline[ks[ks.length-1]].e:0;}
+function fmt(sec){const m=Math.floor(sec/60),s=Math.floor(sec%60);return ('0'+m).slice(-2)+':'+('0'+s).slice(-2);}
+function parseT(s){const m=String(s).trim().match(/(\\d+):(\\d+)(?:\\.(\\d+))?/);return m?(+m[1]*60+ +m[2]+(m[3]?+('0.'+m[3]):0)):0;}
+function widAt(t){let best=0;for(const w of D.tokens){if(!w.w)continue;const x=D.timeline[w.wid];if(x&&x.s<=t)best=w.wid;else if(x)break;}return best;}
+function highlight(wid){cur=wid;spans.forEach(function(s){if(s)s.classList.remove('active');});if(spans[wid])spans[wid].classList.add('active');
+ let si=-1;D.sentences.forEach(function(s,i){if(wid>=s.startWid&&wid<=s.endWid)si=i;});
+ rows.forEach(function(r,i){r.classList.toggle('active',i===si);});
+ if(si>=0&&rows[si]&&rows[si].scrollIntoView)rows[si].scrollIntoView({block:'nearest'});
+}
+function renderList(q){slist.innerHTML='';rows.length=0;D.sentences.forEach(function(s,i){
+ if(q&&s.text.toLowerCase().indexOf(q.toLowerCase())<0)return;
+ const d=document.createElement('div');d.className='srow';d.innerHTML='<span class="tm">'+fmt(tOf(s.startWid))+'</span>'+s.text;
+ d.addEventListener('click',function(){seek(s.startWid);if(!playing)play();});slist.appendChild(d);rows[i]=d;
+});}
+function seek(wid){const t=tOf(wid);if(audio){audio.currentTime=t;base=t;}else{base=t;t0=performance.now();}highlight(wid);}
+function step(){if(!playing)return;let t;
+ if(audio){t=audio.currentTime;if(audio.ended){stop();return;}}
+ else{t=base+(performance.now()-t0)/1000*parseFloat(document.getElementById('speed').value);}
+ highlight(widAt(t));timer=requestAnimationFrame(step);
+}
+function play(){if(playing)return;playing=true;document.getElementById('play').textContent='暂停';
+ const sp=parseFloat(document.getElementById('speed').value);
+ if(audio){audio.playbackRate=sp;audio.play().catch(function(){});}
+ else{base=tOf(cur);t0=performance.now();}
+ timer=requestAnimationFrame(step);
+}
+function stop(){playing=false;document.getElementById('play').textContent='播放';if(timer)cancelAnimationFrame(timer);if(audio)audio.pause();}
+document.getElementById('play').addEventListener('click',function(){if(playing)stop();else play();});
+document.getElementById('prev').addEventListener('click',function(){let i=-1;D.sentences.forEach(function(s,k){if(cur>=s.startWid&&cur<=s.endWid)i=k;});seek(D.sentences[Math.max(0,i-1)||0].startWid);});
+document.getElementById('next').addEventListener('click',function(){let i=-1;D.sentences.forEach(function(s,k){if(cur>=s.startWid&&cur<=s.endWid)i=k;});seek(D.sentences[Math.min(D.sentences.length-1,i+1)].startWid);});
+document.getElementById('speed').addEventListener('change',function(){if(audio)audio.playbackRate=parseFloat(this.value);});
+document.getElementById('q').addEventListener('input',function(){renderList(this.value);});
+renderList('');highlight(0);
+const q=parseT(location.search.slice(1).split('t=')[1]||'');if(q>0)seek(widAt(q));
+</script></body></html>`;
+    return tpl.replace(/__TITLE__/g, esc(data.title)).replace('__QUALITY__', esc(data.quality)).replace('__JSON__', json);
+  }
+
+  async function exportStudyPack() {
+    const item = state.current;
+    if (!item || !item.text) { toast('请先选择有文字的内容'); return; }
+    if (state.mode === 'tts' && !state.timeline) {
+      try { await prepareTts(item); } catch (e) { toast('语音合成失败，学习包将不含内嵌音频'); }
+    }
+    const safe = (item.title || '学习包').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+    const files = [
+      { name: 'study.html', data: buildStudyHtml(item) },
+      { name: 'captions.srt', data: buildSrt() },
+      { name: 'vocabulary.csv', data: buildPackVocabCsv(item) },
+      { name: 'notes.md', data: buildPackNotes(item) },
+      { name: 'text.txt', data: item.text },
+    ];
+    try {
+      const zip = zipStore(files);
+      const blob = new Blob([zip], { type: 'application/zip' });
+      const name = safe + '-学习包.zip';
+      const saved = await saveExportToServer(blob, name);
+      if (saved) {
+        toast('学习包已保存到 exports/：' + saved.file);
+        loadExports();
+      } else {
+        downloadBlob(blob, name);
+        toast('学习包已导出：' + files.length + ' 个文件');
+      }
+    } catch (e) {
+      toast('学习包导出失败：' + (e && e.message ? e.message : e));
+    }
   }
 
   function fmtSize(n) {
@@ -1167,6 +1660,68 @@
     }));
     $('#perWord').addEventListener('input', (e) => { state.exportPerWord = parseFloat(e.target.value); $('#perWordVal').textContent = state.exportPerWord.toFixed(1) + 's'; });
     $('#btnStartExport').addEventListener('click', startExport);
+    $('#btnExportPack').addEventListener('click', exportStudyPack);
+
+    // 逐句精听
+    $('#btnToggleSentences').addEventListener('click', () => {
+      const collapsed = $('#sentencePanel').classList.toggle('collapsed');
+      $('#btnToggleSentences').setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    });
+    $('#sentenceSearch').addEventListener('input', renderSentences);
+    const bindToggle = (sel, key) => $(sel).addEventListener('click', () => {
+      state[key] = !state[key];
+      $(sel).classList.toggle('active', state[key]);
+      $(sel).setAttribute('aria-pressed', state[key] ? 'true' : 'false');
+    });
+    bindToggle('#btnSentenceLoop', 'sentenceLoop');
+    bindToggle('#btnPauseAtEnd', 'pauseAtEnd');
+    bindToggle('#btnFollowSent', 'followSent');
+
+    // A-B 循环
+    $('#btnAB').addEventListener('click', () => {
+      if (state.abA < 0) {
+        state.abA = state.curWord; state.abB = -1;
+        toast('A-B 循环：已设起点');
+      } else if (state.abB < 0) {
+        if (state.curWord <= state.abA) { state.abA = state.curWord; toast('终点需晚于起点，已重设起点'); }
+        else { state.abB = state.curWord; toast('A-B 循环已开启，再点一次清除'); }
+      } else {
+        state.abA = -1; state.abB = -1; toast('已清除 A-B 循环');
+      }
+      updateAbBtn();
+    });
+
+    // 点词气泡 + 生词本
+    $('#textFlow').addEventListener('click', (e) => {
+      const span = e.target.closest('.w[data-wid]');
+      if (span) showWordPop(+span.dataset.wid, span); else hideWordPop();
+    });
+    document.addEventListener('click', (e) => {
+      if (!$('#wordPop').hidden && !e.target.closest('#wordPop') && !e.target.closest('#textFlow')) hideWordPop();
+    });
+    $('#btnWpSave').addEventListener('click', () => {
+      const span = state.wordSpans[state.wordPopWid];
+      if (!span || !state.current) return;
+      const t = state.timeline && state.timeline[state.wordPopWid] ? state.timeline[state.wordPopWid].s : 0;
+      const added = toggleVocab(span.textContent, state.current.title, t);
+      $('#btnWpSave').textContent = added ? '移出生词' : '收藏生词';
+      toast(added ? '已收藏：' + span.textContent : '已移出生词本');
+    });
+    $('#btnWpPlay').addEventListener('click', () => {
+      if (state.wordPopWid >= 0) { seekWord(state.wordPopWid); if (!state.playing) startPlay(); }
+      hideWordPop();
+    });
+    $('#btnWpClose').addEventListener('click', hideWordPop);
+    window.addEventListener('resize', hideWordPop);
+
+    $('#btnVocab').addEventListener('click', () => { renderVocabList(); openModal('#vocabModal'); });
+    $('#btnVocabCsv').addEventListener('click', exportVocabCsv);
+    $('#btnVocabClear').addEventListener('click', () => {
+      if (!state.vocab.length) return;
+      if (confirm('确定清空全部 ' + state.vocab.length + ' 个生词？')) {
+        state.vocab = []; saveVocab(); renderVocabList(); markSavedWords(); toast('生词本已清空');
+      }
+    });
   }
 
   function updateExportTip() {
@@ -1184,7 +1739,13 @@
   function init() {
     applyTheme();
     bind();
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      $('#sentencePanel').classList.add('collapsed');
+      $('#btnToggleSentences').setAttribute('aria-expanded', 'false');
+    }
     renderList();
+    updateVocabBadge();
+    renderVocabList();
     $('#perWordVal').textContent = state.exportPerWord.toFixed(1) + 's';
     if (!state.items.length) {
       const demo = 'It was a cold winter. The birds were silent. A stranger came to the small village. He looked at the old clock on the wall. Everyone waited for the new year. But the clock did not move. It was a cold welcome to the new year.';

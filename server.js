@@ -18,7 +18,7 @@ try { ({ MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts')); } catch (e) { /* �
 const PORT = process.env.PORT || 8080;
 const ROOT = __dirname;
 const EXPORT_DIR = path.join(ROOT, 'exports');
-const EXPORT_EXT = ['.webm', '.mp4', '.mkv'];
+const EXPORT_EXT = ['.webm', '.mp4', '.mkv', '.zip'];
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024 * 1024; // 2GB 上限
 
 try { fs.mkdirSync(EXPORT_DIR, { recursive: true }); } catch (e) {}
@@ -34,6 +34,7 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.webm': 'video/webm',
   '.mp4': 'video/mp4',
+  '.zip': 'application/zip',
 };
 
 const VOICE_DEFAULT = 'en-US-AriaNeural';

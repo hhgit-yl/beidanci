@@ -28,6 +28,11 @@
     <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4.2 19.8l8.6-8.6"/><path d="M14.6 4.4l1.15 2.35 2.35 1.15-2.35 1.15L14.6 11.4l-1.15-2.35-2.35-1.15 2.35-1.15z"/><path d="M19.2 12.6l.7 1.4 1.4.7-1.4.7-.7 1.4-.7-1.4-1.4-.7 1.4-.7z"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.6 7.4c0-1.1.9-2 2-2h3.1c.6 0 1.1.2 1.5.7l1 1.3h7.2c1.1 0 2 .9 2 2v7.2c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.5 15.5L20 20"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11v15l-5.5-3.6-5.5 3.6z"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.8l3 2.8-3 2.8"/><path d="M4 11V8.6c0-1.1.9-2 2-2h14"/><path d="M7 20.2l-3-2.8 3-2.8"/><path d="M20 13v2.4c0 1.1-.9 2-2 2H4"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="M12 3.2l8 4.3v9L12 20.8l-8-4.3v-9z"/><path d="M4 7.5l8 4.3 8-4.3M12 11.8v9"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9.5l6 5.5 6-5.5"/></symbol>
   </svg>
 
   <header class="appbar">
@@ -47,6 +52,10 @@
       <button class="btn primary small" id="btnImport" type="button">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-plus" /></svg>
         <span>导入</span>
+      </button>
+      <button class="iconbtn badge-host" id="btnVocab" type="button" aria-label="生词本" title="生词本">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-bookmark" /></svg>
+        <span class="badge" id="vocabCount" hidden>0</span>
       </button>
       <button class="iconbtn" id="btnSettings" type="button" aria-label="界面设置" title="界面设置">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-sliders" /></svg>
@@ -97,6 +106,7 @@
               <div class="stage-title-row">
                 <h1 class="stage-title" id="stageTitle">未命名</h1>
                 <span class="tag" id="stageType">文本</span>
+                <span class="tag quality" id="qualityTag" hidden></span>
               </div>
 
               <div class="media-tools" id="mediaTools" hidden>
@@ -116,6 +126,26 @@
           </div>
         </div>
 
+        <section class="sentence-panel" id="sentencePanel">
+          <div class="sp-head">
+            <button class="sp-toggle" id="btnToggleSentences" type="button" aria-expanded="true" aria-controls="sentenceList">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-chevron" /></svg>
+              <span>逐句精听</span>
+              <span class="count" id="sentenceCount">0 句</span>
+            </button>
+            <div class="sp-tools">
+              <label class="sp-search">
+                <svg class="ico" viewBox="0 0 24 24"><use href="#i-search" /></svg>
+                <input type="search" id="sentenceSearch" placeholder="搜索句子…" aria-label="搜索句子" />
+              </label>
+              <button class="btn quiet small toggle-btn" id="btnSentenceLoop" type="button" aria-pressed="false" title="只循环当前句">单句循环</button>
+              <button class="btn quiet small toggle-btn" id="btnPauseAtEnd" type="button" aria-pressed="false" title="每句读完暂停">句末暂停</button>
+              <button class="btn quiet small toggle-btn active" id="btnFollowSent" type="button" aria-pressed="true" title="自动滚动到当前句">跟随</button>
+            </div>
+          </div>
+          <div class="sp-list" id="sentenceList"></div>
+        </section>
+
         <footer class="player">
           <div class="progress" id="progress"><div class="progress-bar" id="progressBar"></div></div>
           <div class="player-row">
@@ -130,6 +160,7 @@
               <button class="iconbtn" id="btnNext" title="下一个词" aria-label="下一个词">
                 <svg class="ico" viewBox="0 0 24 24"><use href="#i-next" /></svg>
               </button>
+              <button class="btn quiet small ab-btn" id="btnAB" type="button" title="A-B 循环：点一次设起点，再点设终点，第三次清除" aria-label="A-B 循环">A-B</button>
             </div>
 
             <div class="speed">
@@ -340,6 +371,19 @@
           <div class="ep-text" id="epText">准备中…</div>
         </div>
 
+        <div class="field divider-top" id="packField">
+          <div class="field-row">
+            <label class="field-label">离线学习包</label>
+          </div>
+          <p class="field-tip">打包成 ZIP：study.html（离线逐词跟读页，沿用当前配色）、captions.srt、vocabulary.csv、notes.md 与原文。解压后拷到手机也能离线学。</p>
+          <div class="field actions">
+            <button class="btn secondary" id="btnExportPack" type="button">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-package" /></svg>
+              <span>导出学习包 (.zip)</span>
+            </button>
+          </div>
+        </div>
+
         <div class="field divider-top" id="exportFilesField">
           <div class="field-row">
             <label class="field-label">已导出文件</label>
@@ -351,6 +395,43 @@
           <div class="save-path" id="exportDirPath">exports/</div>
           <div class="export-list" id="exportList"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 点词气泡 -->
+  <div class="word-pop" id="wordPop" hidden>
+    <strong id="wpWord"></strong>
+    <div class="wp-actions">
+      <button class="btn quiet small" id="btnWpSave" type="button">收藏生词</button>
+      <button class="btn quiet small" id="btnWpPlay" type="button">从此播放</button>
+      <button class="iconbtn wp-close" id="btnWpClose" type="button" aria-label="关闭">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 生词本弹窗 -->
+  <div class="modal" id="vocabModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="生词本">
+      <header class="modal-head">
+        <div class="modal-head-text">
+          <h3>生词本</h3>
+          <p class="modal-sub">点阅读区任意词即可收藏，保存在本机</p>
+        </div>
+        <button class="close" data-close type="button" aria-label="关闭">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="field-row">
+          <label class="field-label">已收藏 <span id="vocabTotal">0</span> 词</label>
+          <div class="field-actions">
+            <button class="btn quiet small" id="btnVocabCsv" type="button">导出 CSV</button>
+            <button class="btn quiet small" id="btnVocabClear" type="button">清空</button>
+          </div>
+        </div>
+        <div class="vocab-list" id="vocabList"></div>
       </div>
     </div>
   </div>
